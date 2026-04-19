@@ -1,0 +1,44 @@
+FROM patharanor/nvidia-cuda-win64:13.2.1-devel-ubuntu24.04 AS builder
+
+USER root
+ARG DEBIAN_FRONTEND=noninteractive
+
+WORKDIR /workspace
+
+# Install build dependencies, create venv, clone repo, and install packages
+RUN apt-get update \
+    && apt-get -y install --no-install-recommends python3-venv git build-essential \
+    && python3 -m venv /opt/venv \
+    && /opt/venv/bin/pip install --upgrade pip setuptools wheel --no-cache-dir \
+    && git clone --depth 1 https://github.com/SWivid/F5-TTS.git \
+    && cd F5-TTS \
+    && git submodule update --init --recursive --depth 1 \
+    && /opt/venv/bin/pip install -e . --no-cache-dir \
+    # && /opt/venv/bin/pip uninstall -y torchcodec \
+    && find . -name ".git" -type d -exec rm -rf {} + \
+    && rm -rf /root/.cache/pip
+
+# Stage 2: Minimal runtime image
+FROM ubuntu:24.04 AS runtime
+
+USER root
+ARG DEBIAN_FRONTEND=noninteractive
+
+# Install only necessary runtime system dependencies (ffmpeg, libsndfile1, Python 3, and python dynamic library)
+RUN apt-get update \
+    && apt-get -y install --no-install-recommends python3 python3-pip ffmpeg libsndfile1 libpython3.12 \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy the virtual environment and source code from builder
+COPY --from=builder /opt/venv /opt/venv
+COPY --from=builder /workspace/F5-TTS /workspace/F5-TTS
+
+# Activate virtual environment
+ENV PATH="/opt/venv/bin:$PATH"
+ENV SHELL=/bin/bash
+
+VOLUME /root/.cache/huggingface/hub/
+EXPOSE 7860
+
+WORKDIR /workspace/F5-TTS

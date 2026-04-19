@@ -1,0 +1,24 @@
+services:
+  f5-tts:
+    container_name: f5-tts
+    build:
+      context: .
+      dockerfile: Dockerfile.mini
+    ports:
+      - "7860:7860"
+    volumes:
+      - ./f5-tts/models:/root/.cache/huggingface/hub/
+    command: f5-tts_infer-gradio --host 0.0.0.0
+    stdin_open: true
+    tty: true
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  f5-tts:
+    name: f5-tts
